@@ -32,7 +32,8 @@ function errorHandler(err, req, res, next) {
 
   if (status >= 500) {
     console.error(err);
-    if (config.env === 'production') message = 'Something went wrong';
+    // Hide internals of unexpected crashes; keep deliberate messages (errors that set a status).
+    if (config.env === 'production' && !err.status) message = 'Something went wrong';
   }
   res.status(status).json({ message });
 }

@@ -19,6 +19,9 @@ const jwt = require('jsonwebtoken');
 const config = require('../config');
 
 const useCloud = Boolean(process.env.CLOUDINARY_URL);
+// On a serverless host without Cloudinary there is nowhere to keep files: uploads are refused
+// with a clear message, while the rest of the API keeps working.
+const noStorage = !useCloud && Boolean(process.env.VERCEL);
 const CLOUD_FOLDER = 'shareride';
 const LINK_TTL_SECONDS = 5 * 60;
 
@@ -34,7 +37,7 @@ const DIRS = {
   documents: path.join(config.uploadDir, 'documents'),
 };
 // Only touch the filesystem when we actually store files on it (Vercel's disk is read-only).
-if (!useCloud) Object.values(DIRS).forEach((d) => fs.mkdirSync(d, { recursive: true }));
+if (!useCloud && !noStorage) Object.values(DIRS).forEach((d) => fs.mkdirSync(d, { recursive: true }));
 
 const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf' };
 const randomName = () => `${Date.now()}-${crypto.randomBytes(8).toString('hex')}`;
@@ -47,6 +50,11 @@ function cloudUpload(buffer, options) {
 
 /** Save a file. kind = 'vehicles' | 'documents'. Returns the reference to store in MongoDB. */
 async function saveFile(kind, { buffer, mimetype }) {
+  if (noStorage) {
+    const err = new Error('File uploads are not configured on this server yet (CLOUDINARY_URL missing)');
+    err.status = 503;
+    throw err;
+  }
   const name = randomName();
   const ext = EXT[mimetype];
   if (useCloud) {
